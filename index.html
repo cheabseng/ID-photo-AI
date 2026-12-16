@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI ID Portrait Photo Studio - កម្មវិធីបង្កើតរូបថតកាត</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Kantumruy Pro for Khmer -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kantumruy Pro', 'Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Kantumruy Pro', 'Inter', sans-serif;
+        }
+        /* Custom checkerboard pattern for preview transparency/studio feel */
+        .studio-grid {
+            background-color: #f8fafc;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 16px 16px;
+        }
+        /* Smooth loader animation */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+        .animate-pulse-ring {
+            animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-600 text-white p-2 rounded-xl shadow-md shadow-blue-600/20">
+                    <i data-lucide="camera" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">AI ID Photo Studio</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">បង្កើតរូបថតកាតសម្គាល់ខ្លួន និងប៉ាស្ព័រប្រកបដោយវិជ្ជាជីវៈ</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                    <span class="w-2 h-2 rounded-full bg-blue-600 mr-2 animate-pulse"></span>
+                    Gemini 3.1 Flash Image
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        
+        <!-- Custom Alert / Message Box -->
+        <div id="messageBox" class="hidden mb-6 p-4 rounded-2xl border flex items-start space-x-3 transition-all duration-300 shadow-sm">
+            <i id="messageIcon" data-lucide="info" class="w-5 h-5 mt-0.5 flex-shrink-0"></i>
+            <div class="flex-1 text-sm font-medium" id="messageText"></div>
+            <button onclick="hideMessage()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+            
+            <!-- Left Column: Controls & Settings (5 cols on lg) -->
+            <div class="lg:col-span-5 space-y-6">
+                
+                <!-- Step 1: Upload Image -->
+                <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center">
+                            <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center mr-2.5 font-bold">1</span>
+                            បញ្ចូលរូបភាពដើម (Reference Photo)
+                        </h2>
+                        <button id="clearUploadBtn" onclick="clearImage()" class="hidden text-xs text-red-600 hover:text-red-700 font-medium flex items-center bg-red-50 px-2.5 py-1 rounded-lg transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5 mr-1"></i> លុបចេញ
+                        </button>
+                    </div>
+
+                    <!-- Dropzone -->
+                    <div id="dropZone" class="relative border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl p-6 text-center cursor-pointer transition-all bg-slate-50/50 hover:bg-blue-50/30 group">
+                        <input type="file" id="imageInput" accept="image/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                        
+                        <div id="uploadPlaceholder" class="space-y-3 py-4">
+                            <div class="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mx-auto group-hover:scale-110 transition-transform">
+                                <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-semibold text-slate-700">ចុចដើម្បីជ្រើសរើសរូបភាព ឬអូសទម្លាក់ទីនេះ</p>
+                                <p class="text-xs text-slate-400 mt-1">គាំទ្រ PNG, JPG, WEBP (គួរប្រើរូបភាពឃើញផ្ទៃមុខច្បាស់)</p>
+                            </div>
+                        </div>
+
+                        <!-- Uploaded Thumbnail Preview -->
+                        <div id="uploadedPreviewContainer" class="hidden relative">
+                            <img id="uploadedPreview" src="" alt="Reference Image" class="max-h-56 mx-auto rounded-xl shadow-md object-contain">
+                            <div class="mt-3 inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium border border-emerald-200">
+                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5 mr-1.5"></i> រួចរាល់សម្រាប់ការបំប្លែង
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Customize Options -->
+                <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center">
+                        <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center mr-2.5 font-bold">2</span>
+                        កំណត់ផ្ទៃខាងក្រោយ និងសម្លៀកបំពាក់
+                    </h2>
+
+                    <!-- Background Color Adjustment -->
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2.5">
+                            ជ្រើសរើសពណ៌ផ្ទៃខាងក្រោយ (Background Color)
+                        </label>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="bgColorOptions">
+                            <!-- Blue -->
+                            <button type="button" data-bg-prompt="blue" data-bg-hex="#1d4ed8" onclick="selectBgColor(this)" class="bg-option-btn active ring-2 ring-blue-600 bg-blue-50/50 border border-blue-200 p-2.5 rounded-xl flex flex-col items-center justify-center transition">
+                                <span class="w-7 h-7 rounded-full bg-blue-700 shadow-inner border border-black/10 mb-1.5"></span>
+                                <span class="text-xs font-semibold text-slate-800">ខៀវ (Blue)</span>
+                            </button>
+                            <!-- Light Blue -->
+                            <button type="button" data-bg-prompt="light studio blue" data-bg-hex="#3b82f6" onclick="selectBgColor(this)" class="bg-option-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl flex flex-col items-center justify-center transition">
+                                <span class="w-7 h-7 rounded-full bg-blue-500 shadow-inner border border-black/10 mb-1.5"></span>
+                                <span class="text-xs font-medium text-slate-700">ខៀវស្រាល</span>
+                            </button>
+                            <!-- White -->
+                            <button type="button" data-bg-prompt="white" data-bg-hex="#ffffff" onclick="selectBgColor(this)" class="bg-option-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl flex flex-col items-center justify-center transition">
+                                <span class="w-7 h-7 rounded-full bg-white shadow-inner border border-slate-300 mb-1.5"></span>
+                                <span class="text-xs font-medium text-slate-700">ស (White)</span>
+                            </button>
+                            <!-- Custom Color Picker -->
+                            <label class="border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition relative" id="customColorLabel">
+                                <input type="color" id="customColorPicker" value="#0284c7" class="sr-only" onchange="selectCustomBgColor(this.value)">
+                                <span id="customColorSwatch" class="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-500 via-sky-400 to-indigo-500 shadow-inner border border-black/10 mb-1.5 flex items-center justify-center text-white">
+                                    <i data-lucide="pipette" class="w-3.5 h-3.5"></i>
+                                </span>
+                                <span class="text-xs font-medium text-slate-700" id="customColorText">ពណ៌ផ្សេងទៀត</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Outfit Selection -->
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2.5">
+                            ជ្រើសរើសម៉ូតសម្លៀកបំពាក់ (Outfit Style)
+                        </label>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <!-- Keep Original Outfit -->
+                            <button type="button" data-outfit="original" onclick="selectOutfit(this)" class="outfit-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left flex items-center space-x-2.5 transition">
+                                <div class="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="image" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">ប្រើម៉ូតអាវដើម</div>
+                                    <div class="text-[10px] text-slate-500">រក្សាសម្លៀកបំពាក់ដើមក្នុងរូប</div>
+                                </div>
+                            </button>
+
+                            <!-- Dark Business Suit + Tie -->
+                            <button type="button" data-outfit="neat dark navy business suit with a crisp white shirt and dark tie" onclick="selectOutfit(this)" class="outfit-btn active ring-2 ring-blue-600 bg-blue-50/50 border border-blue-200 p-2.5 rounded-xl text-left flex items-center space-x-2.5 transition">
+                                <div class="w-9 h-9 rounded-lg bg-slate-800 text-white flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="briefcase" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">អាវធំ និងក្រវាត់ក</div>
+                                    <div class="text-[10px] text-slate-500">ឈុតគ្រូហ្សេផ្លូវការ (Suit & Tie)</div>
+                                </div>
+                            </button>
+
+                            <!-- Women's Formal Blazer -->
+                            <button type="button" data-outfit="neat dark formal blazer over a clean white blouse" onclick="selectOutfit(this)" class="outfit-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left flex items-center space-x-2.5 transition">
+                                <div class="w-9 h-9 rounded-lg bg-indigo-900 text-white flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="award" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">អាវធំនារី (Blazer)</div>
+                                    <div class="text-[10px] text-slate-500">អាវធំការិយាល័យ និងអាវសក្នុង</div>
+                                </div>
+                            </button>
+
+                            <!-- White Collared Shirt -->
+                            <button type="button" data-outfit="neat white collared button-up shirt" onclick="selectOutfit(this)" class="outfit-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left flex items-center space-x-2.5 transition">
+                                <div class="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="shirt" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">អាវសឺមីពណ៌ស</div>
+                                    <div class="text-[10px] text-slate-500">អាវសមានកអាវស្អាតបាត</div>
+                                </div>
+                            </button>
+
+                            <!-- Light Blue Collared Shirt -->
+                            <button type="button" data-outfit="neat light blue collared formal shirt" onclick="selectOutfit(this)" class="outfit-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left flex items-center space-x-2.5 transition">
+                                <div class="w-9 h-9 rounded-lg bg-sky-100 text-sky-700 border border-sky-200 flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="shirt" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">អាវសឺមីផ្ទៃមេឃ</div>
+                                    <div class="text-[10px] text-slate-500">អាវកអាវពណ៌ខៀវស្រាល</div>
+                                </div>
+                            </button>
+
+                            <!-- Polo Shirt -->
+                            <button type="button" data-outfit="neat solid dark navy collared polo shirt" onclick="selectOutfit(this)" class="outfit-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left flex items-center space-x-2.5 transition">
+                                <div class="w-9 h-9 rounded-lg bg-blue-950 text-white flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="user-check" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">អាវយឺតកបើក (Polo)</div>
+                                    <div class="text-[10px] text-slate-500">អាវយឺតមានកអាវពណ៌ខៀវចាស់</div>
+                                </div>
+                            </button>
+
+                            <!-- Traditional / High Collar Formal -->
+                            <button type="button" data-outfit="neat traditional formal white high-collar mandarin shirt" onclick="selectOutfit(this)" class="outfit-btn border border-slate-200 hover:border-slate-300 p-2.5 rounded-xl text-left flex items-center space-x-2.5 transition sm:col-span-2">
+                                <div class="w-9 h-9 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="crown" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">អាវកុយរ (កត្រង់)</div>
+                                    <div class="text-[10px] text-slate-500">អាវផ្លូវការកត្រង់ពណ៌ស</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Hairstyle Option -->
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2">
+                            ទម្រង់សក់ (Hairstyle Option)
+                        </label>
+                        <button type="button" id="keepHairBtn" onclick="toggleKeepHair()" class="w-full ring-2 ring-blue-600 bg-blue-50/50 border border-blue-200 p-3 rounded-xl flex items-center justify-between transition">
+                            <div class="flex items-center space-x-3 text-left">
+                                <div id="keepHairIconBox" class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center flex-shrink-0 transition">
+                                    <i data-lucide="scissors" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">រក្សាសក់ទម្រង់ដើម (Keep Original Hairstyle)</div>
+                                    <div class="text-[10px] text-slate-500">រក្សាម៉ូតសក់ និងទម្រង់សក់ដើមមិនឱ្យផ្លាស់ប្តូរ</div>
+                                </div>
+                            </div>
+                            <span id="keepHairBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-600 text-white">
+                                បើក (ON)
+                            </span>
+                        </button>
+                    </div>
+
+                    <!-- Aspect Ratio / Photo Size -->
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-2">
+                            ទំហំខ្នាតរូបថត (Photo Ratio)
+                        </label>
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <button type="button" data-ratio="3:4" onclick="selectRatio(this)" class="ratio-btn active ring-2 ring-blue-600 bg-blue-50/50 border border-blue-200 py-2 px-3 rounded-xl text-center transition">
+                                <div class="text-xs font-bold text-slate-900">3:4 (ស្តង់ដារ)</div>
+                                <div class="text-[10px] text-slate-500">3x4 cm / កាត</div>
+                            </button>
+                            <button type="button" data-ratio="1:1" onclick="selectRatio(this)" class="ratio-btn border border-slate-200 hover:border-slate-300 py-2 px-3 rounded-xl text-center transition">
+                                <div class="text-xs font-bold text-slate-900">1:1 (ការ៉េ)</div>
+                                <div class="text-[10px] text-slate-500">2x2 in / Visa</div>
+                            </button>
+                            <button type="button" data-ratio="2:3" onclick="selectRatio(this)" class="ratio-btn border border-slate-200 hover:border-slate-300 py-2 px-3 rounded-xl text-center transition">
+                                <div class="text-xs font-bold text-slate-900">4:6 (ប៉ាស្ព័រ)</div>
+                                <div class="text-[10px] text-slate-500">4x6 cm</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Prompt Preview Toggle -->
+                    <div class="pt-1">
+                        <button type="button" onclick="togglePromptPreview()" class="text-xs text-slate-500 hover:text-blue-600 flex items-center font-medium transition">
+                            <i data-lucide="terminal" class="w-3.5 h-3.5 mr-1.5"></i>
+                            <span id="promptToggleText">បង្ហាញ Prompt ដែលប្រើប្រាស់</span>
+                        </button>
+                        <div id="promptPreviewBox" class="hidden mt-2.5 p-3 bg-slate-900 text-slate-200 rounded-xl text-xs font-mono leading-relaxed overflow-x-auto">
+                            <p id="livePromptText"></p>
+                        </div>
+                    </div>
+
+                    <!-- Generate Button -->
+                    <button id="generateBtn" onclick="generateIDPhoto()" class="w-full py-3.5 px-6 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold rounded-xl shadow-lg shadow-blue-600/25 flex items-center justify-center space-x-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                        <i data-lucide="sparkles" class="w-5 h-5"></i>
+                        <span>បង្កើតរូបថតកាតឥឡូវនេះ (Generate)</span>
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- Right Column: Result Preview & Download (7 cols on lg) -->
+            <div class="lg:col-span-7 flex flex-col">
+                <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm flex-grow flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center">
+                            <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center mr-2.5 font-bold">3</span>
+                            លទ្ធផលរូបភាព (Preview Result)
+                        </h2>
+                        <div id="resultBadge" class="hidden items-center space-x-2">
+                            <span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                រួចរាល់សម្រាប់ទាញយក
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Preview Canvas Area -->
+                    <div class="studio-grid flex-grow min-h-[380px] sm:min-h-[460px] rounded-2xl border border-slate-200 flex items-center justify-center p-4 sm:p-8 relative overflow-hidden">
+                        
+                        <!-- Empty State -->
+                        <div id="emptyResultState" class="text-center max-w-sm space-y-3">
+                            <div class="w-16 h-16 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center mx-auto text-slate-400">
+                                <i data-lucide="user-square-2" class="w-8 h-8"></i>
+                            </div>
+                            <h3 class="text-sm font-bold text-slate-700">មិនទាន់មានលទ្ធផលរូបភាពនៅឡើយទេ</h3>
+                            <p class="text-xs text-slate-500 leading-relaxed">
+                                សូមបញ្ចូលរូបភាពរបស់អ្នកនៅផ្នែកខាងឆ្វេង ជ្រើសរើសពណ៌ផ្ទៃខាងក្រោយ និងសម្លៀកបំពាក់ រួចចុចប៊ូតុង <b>"បង្កើតរូបថតកាតឥឡូវនេះ"</b>។
+                            </p>
+                        </div>
+
+                        <!-- Loading State -->
+                        <div id="loadingResultState" class="hidden text-center space-y-4 z-10">
+                            <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
+                                <div class="absolute inset-0 rounded-full bg-blue-500 animate-pulse-ring"></div>
+                                <div class="relative w-16 h-16 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg">
+                                    <i data-lucide="wand-2" class="w-8 h-8 animate-bounce"></i>
+                                </div>
+                            </div>
+                            <div>
+                                <h3 class="text-base font-bold text-slate-800">AI កំពុងរៀបចំរូបថតកាតជូនអ្នក...</h3>
+                                <p class="text-xs text-slate-500 mt-1">កំពុងកែតម្រូវពន្លឺ ផ្ទៃខាងក្រោយ និងសម្លៀកបំពាក់ ដោយរក្សាទម្រង់មុខដើម 100%</p>
+                            </div>
+                        </div>
+
+                        <!-- Generated Image Display -->
+                        <div id="generatedImageContainer" class="hidden flex-col items-center justify-center w-full h-full">
+                            <div class="relative group max-w-full">
+                                <!-- Photo Frame with subtle studio shadow -->
+                                <div class="p-2 bg-white rounded-xl shadow-xl border border-slate-200">
+                                    <img id="resultImage" src="" alt="Generated ID Photo" class="max-h-[380px] sm:max-h-[420px] w-auto rounded-lg object-contain mx-auto">
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Post-Generation Fine-Tune & Download Bar -->
+                    <div id="downloadControls" class="hidden mt-5 pt-4 border-t border-slate-100 space-y-4">
+                        
+                        <!-- Quick Background Tint / Filter Adjustment before download -->
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-center space-x-2">
+                                <i data-lucide="sliders" class="w-4 h-4 text-blue-600"></i>
+                                <span class="text-xs font-bold text-slate-700">កែសម្រួលពន្លឺបន្ថែមមុនពេលទាញយក៖</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <div class="flex items-center space-x-2">
+                                    <label for="brightnessSlider" class="text-xs text-slate-600">ពន្លឺ:</label>
+                                    <input type="range" id="brightnessSlider" min="85" max="115" value="100" oninput="applyCanvasAdjustments()" class="w-24 accent-blue-600 cursor-pointer">
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <label for="contrastSlider" class="text-xs text-slate-600">ភាពច្បាស់:</label>
+                                    <input type="range" id="contrastSlider" min="90" max="115" value="100" oninput="applyCanvasAdjustments()" class="w-24 accent-blue-600 cursor-pointer">
+                                </div>
+                                <button type="button" onclick="resetAdjustments()" class="text-xs text-slate-500 hover:text-slate-800 underline">កំណត់ដើម</button>
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="flex flex-col sm:flex-row items-center gap-3">
+                            <button type="button" onclick="generateIDPhoto()" class="w-full sm:w-auto py-3 px-5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl flex items-center justify-center space-x-2 transition">
+                                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                                <span>បង្កើតម្តងទៀត</span>
+                            </button>
+                            
+                            <button type="button" onclick="downloadFinalImage('png')" class="w-full sm:flex-1 py-3 px-6 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center space-x-2 transition">
+                                <i data-lucide="download" class="w-5 h-5"></i>
+                                <span>ទាញយករូបភាព (Download HD PNG)</span>
+                            </button>
+
+                            <button type="button" onclick="downloadFinalImage('jpeg')" class="w-full sm:w-auto py-3 px-5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl flex items-center justify-center space-x-2 transition">
+                                <i data-lucide="file-image" class="w-4 h-4"></i>
+                                <span>JPG</span>
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Hidden Canvas for Image Processing & Downloading -->
+    <canvas id="exportCanvas" class="hidden"></canvas>
+
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // Application State
+        const state = {
+            uploadedBase64: null,
+            uploadedMimeType: null,
+            bgColorPrompt: 'blue',
+            bgColorHex: '#1d4ed8',
+            outfitPrompt: 'neat dark navy business suit with a crisp white shirt and dark tie',
+            keepOriginalHair: true,
+            aspectRatio: '3:4',
+            rawGeneratedImageUrl: null,
+            isGenerating: false
+        };
+
+        // DOM Elements
+        const imageInput = document.getElementById('imageInput');
+        const dropZone = document.getElementById('dropZone');
+        const uploadPlaceholder = document.getElementById('uploadPlaceholder');
+        const uploadedPreviewContainer = document.getElementById('uploadedPreviewContainer');
+        const uploadedPreview = document.getElementById('uploadedPreview');
+        const clearUploadBtn = document.getElementById('clearUploadBtn');
+        const livePromptText = document.getElementById('livePromptText');
+        const generateBtn = document.getElementById('generateBtn');
+        const emptyResultState = document.getElementById('emptyResultState');
+        const loadingResultState = document.getElementById('loadingResultState');
+        const generatedImageContainer = document.getElementById('generatedImageContainer');
+        const resultImage = document.getElementById('resultImage');
+        const downloadControls = document.getElementById('downloadControls');
+        const resultBadge = document.getElementById('resultBadge');
+
+        // Alert / Message Box Helpers
+        function showMessage(text, type = 'info') {
+            const box = document.getElementById('messageBox');
+            const icon = document.getElementById('messageIcon');
+            const msgText = document.getElementById('messageText');
+
+            box.className = 'mb-6 p-4 rounded-2xl border flex items-start space-x-3 transition-all duration-300 shadow-sm';
+            
+            if (type === 'error') {
+                box.classList.add('bg-red-50', 'border-red-200', 'text-red-800');
+                icon.setAttribute('data-lucide', 'alert-circle');
+            } else if (type === 'success') {
+                box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+                icon.setAttribute('data-lucide', 'check-circle-2');
+            } else {
+                box.classList.add('bg-blue-50', 'border-blue-200', 'text-blue-800');
+                icon.setAttribute('data-lucide', 'info');
+            }
+
+            msgText.textContent = text;
+            box.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function hideMessage() {
+            const box = document.getElementById('messageBox');
+            if (box) box.classList.add('hidden');
+        }
+
+        // File Upload & Drag-and-Drop Handlers
+        function handleImageFile(file) {
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showMessage('សូមជ្រើសរើសឯកសារប្រភេទរូបភាពប៉ុណ្ណោះ (PNG, JPG, WEBP)!', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const dataUrl = e.target.result;
+                state.uploadedMimeType = file.type;
+                state.uploadedBase64 = dataUrl.split(',')[1];
+
+                uploadedPreview.src = dataUrl;
+                uploadPlaceholder.classList.add('hidden');
+                uploadedPreviewContainer.classList.remove('hidden');
+                clearUploadBtn.classList.remove('hidden');
+                hideMessage();
+            };
+            reader.onerror = () => {
+                showMessage('មិនអាចអានឯកសាររូបភាពនេះបានទេ។ សូមសាកល្បងរូបភាពផ្សេង។', 'error');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        imageInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleImageFile(e.target.files[0]);
+            }
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-blue-500', 'bg-blue-50/50');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-blue-500', 'bg-blue-50/50');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-blue-500', 'bg-blue-50/50');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        function clearImage() {
+            state.uploadedBase64 = null;
+            state.uploadedMimeType = null;
+            imageInput.value = '';
+            uploadedPreview.src = '';
+            uploadedPreviewContainer.classList.add('hidden');
+            uploadPlaceholder.classList.remove('hidden');
+            clearUploadBtn.classList.add('hidden');
+        }
+
+        // Background Color Selection
+        function selectBgColor(btn) {
+            document.querySelectorAll('.bg-option-btn').forEach(b => {
+                b.classList.remove('active', 'ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+                b.classList.add('border-slate-200');
+            });
+            const customLabel = document.getElementById('customColorLabel');
+            customLabel.classList.remove('ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+            customLabel.classList.add('border-slate-200');
+
+            btn.classList.add('active', 'ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+            btn.classList.remove('border-slate-200');
+
+            state.bgColorPrompt = btn.getAttribute('data-bg-prompt');
+            state.bgColorHex = btn.getAttribute('data-bg-hex');
+            updateLivePrompt();
+        }
+
+        function selectCustomBgColor(hexValue) {
+            document.querySelectorAll('.bg-option-btn').forEach(b => {
+                b.classList.remove('active', 'ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+                b.classList.add('border-slate-200');
+            });
+            const customLabel = document.getElementById('customColorLabel');
+            const swatch = document.getElementById('customColorSwatch');
+            const text = document.getElementById('customColorText');
+
+            customLabel.classList.add('ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+            customLabel.classList.remove('border-slate-200');
+            swatch.style.background = hexValue;
+            text.textContent = hexValue.toUpperCase();
+
+            state.bgColorHex = hexValue;
+            state.bgColorPrompt = `solid ${hexValue} color`;
+            updateLivePrompt();
+        }
+
+        // Prompt Preview Toggle
+        function togglePromptPreview() {
+            const box = document.getElementById('promptPreviewBox');
+            const toggleText = document.getElementById('promptToggleText');
+            const isHidden = box.classList.contains('hidden');
+            
+            if (isHidden) {
+                updateLivePrompt();
+                box.classList.remove('hidden');
+                toggleText.textContent = 'លាក់ Prompt ដែលប្រើប្រាស់';
+            } else {
+                box.classList.add('hidden');
+                toggleText.textContent = 'បង្ហាញ Prompt ដែលប្រើប្រាស់';
+            }
+        }
+
+        // Construct the exact prompt requested by the user with smooth blemish-free skin retouching
+        function buildPrompt() {
+            const hairInstruction = state.keepOriginalHair
+                ? "Keep the person's exact original hairstyle, hair length, hair texture, and hair parting 100% consistent with the reference photo(s)."
+                : "Style the hair neatly and tidily for a clean, professional ID photo look while keeping the person's natural hair color and likeness.";
+
+            const outfitInstruction = state.outfitPrompt === 'original'
+                ? "Keep the person's exact original outfit and clothing from the reference photo(s), making it look neat, clean, and well-aligned."
+                : `Dress the person in a ${state.outfitPrompt}.`;
+
+            return `Transform the person in the uploaded reference image(s) into a clean, professional ID portrait photo. Keep the person's exact facial features, facial structure, eye shape, nose, mouth, and identity 100% unchanged and consistent with the reference photo(s). ${hairInstruction} Professionally retouch the face to have clean, smooth, radiant, and blemish-free skin, removing acne, dark spots, and blemishes while preserving natural skin tone and subtle realistic skin texture without altering the person's likeness. Adjust the pose so the face and shoulders are centered and facing directly straight forward at the camera, with both eyes open, a natural neutral expression, and level head alignment. Use soft, even studio lighting with no harsh shadows on the face or background. Sharp focus on the face, high resolution. Replace the background with a solid, clean ${state.bgColorPrompt} studio backdrop. ${outfitInstruction}`;
+        }
+
+        function updateLivePrompt() {
+            if (livePromptText) {
+                livePromptText.textContent = buildPrompt();
+            }
+        }
+
+        // Outfit Selection
+        function selectOutfit(btn) {
+            document.querySelectorAll('.outfit-btn').forEach(b => {
+                b.classList.remove('active', 'ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+                b.classList.add('border-slate-200');
+            });
+            btn.classList.add('active', 'ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+            btn.classList.remove('border-slate-200');
+
+            state.outfitPrompt = btn.getAttribute('data-outfit');
+            updateLivePrompt();
+        }
+
+        // Initialize live prompt on page load
+        updateLivePrompt();
+
+        // Toggle Keep Original Hairstyle
+        function toggleKeepHair() {
+            state.keepOriginalHair = !state.keepOriginalHair;
+            const btn = document.getElementById('keepHairBtn');
+            const iconBox = document.getElementById('keepHairIconBox');
+            const badge = document.getElementById('keepHairBadge');
+
+            if (state.keepOriginalHair) {
+                btn.classList.add('ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+                btn.classList.remove('border-slate-200');
+                iconBox.classList.add('bg-blue-600', 'text-white');
+                iconBox.classList.remove('bg-slate-200', 'text-slate-600');
+                badge.classList.add('bg-blue-600', 'text-white');
+                badge.classList.remove('bg-slate-200', 'text-slate-600');
+                badge.textContent = 'បើក (ON)';
+            } else {
+                btn.classList.remove('ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+                btn.classList.add('border-slate-200');
+                iconBox.classList.remove('bg-blue-600', 'text-white');
+                iconBox.classList.add('bg-slate-200', 'text-slate-600');
+                badge.classList.remove('bg-blue-600', 'text-white');
+                badge.classList.add('bg-slate-200', 'text-slate-600');
+                badge.textContent = 'បិទ (OFF)';
+            }
+            updateLivePrompt();
+        }
+
+        // Aspect Ratio Selection
+        function selectRatio(btn) {
+            document.querySelectorAll('.ratio-btn').forEach(b => {
+                b.classList.remove('active', 'ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+                b.classList.add('border-slate-200');
+            });
+            btn.classList.add('active', 'ring-2', 'ring-blue-600', 'bg-blue-50/50', 'border-blue-200');
+            btn.classList.remove('border-slate-200');
+
+            state.aspectRatio = btn.getAttribute('data-ratio');
+        }
+
+        // Exponential Backoff Fetch Helper
+        async function fetchWithRetry(url, options, maxRetries = 4) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) {
+                        return await response.json();
+                    }
+                    if (response.status === 429 || response.status >= 500) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    const errData = await response.json().catch(() => ({}));
+                    throw new Error(errData.error?.message || `HTTP Error ${response.status}`);
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // Generate ID Portrait Photo via Gemini API
+        async function generateIDPhoto() {
+            if (!state.uploadedBase64) {
+                showMessage('សូមបញ្ចូលរូបភាពដើមរបស់អ្នកជាមុនសិន មុននឹងចុចបង្កើត!', 'error');
+                return;
+            }
+
+            if (state.isGenerating) return;
+            state.isGenerating = true;
+            hideMessage();
+
+            // UI Loading State
+            generateBtn.disabled = true;
+            emptyResultState.classList.add('hidden');
+            generatedImageContainer.classList.add('hidden');
+            downloadControls.classList.add('hidden');
+            resultBadge.classList.add('hidden');
+            loadingResultState.classList.remove('hidden');
+
+            try {
+                const promptText = buildPrompt();
+                const apiKey = ""; // Provided automatically at runtime
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{
+                        role: "user",
+                        parts: [
+                            { text: promptText },
+                            {
+                                inlineData: {
+                                    mimeType: state.uploadedMimeType,
+                                    data: state.uploadedBase64
+                                }
+                            }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseModalities: ['IMAGE'],
+                        imageConfig: {
+                            aspectRatio: state.aspectRatio
+                        }
+                    }
+                };
+
+                const result = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+
+                if (!part || !part.inlineData?.data) {
+                    throw new Error('មិនអាចទទួលបានរូបភាពពីប្រព័ន្ធ AI បានទេ។ សូមព្យាយាមម្តងទៀត។');
+                }
+
+                const mimeType = part.inlineData.mimeType || 'image/png';
+                const imageUrl = `data:${mimeType};base64,${part.inlineData.data}`;
+                
+                state.rawGeneratedImageUrl = imageUrl;
+                resetAdjustments();
+
+                resultImage.src = imageUrl;
+                loadingResultState.classList.add('hidden');
+                generatedImageContainer.classList.remove('hidden');
+                generatedImageContainer.classList.add('flex');
+                downloadControls.classList.remove('hidden');
+                resultBadge.classList.remove('hidden');
+                resultBadge.classList.add('flex');
+
+                showMessage('រូបថតកាតរបស់អ្នកត្រូវបានបង្កើតដោយជោគជ័យ! អ្នកអាចពិនិត្យមើល និងទាញយកនៅខាងក្រោម។', 'success');
+
+            } catch (error) {
+                console.error('Generation Error:', error);
+                loadingResultState.classList.add('hidden');
+                if (state.rawGeneratedImageUrl) {
+                    generatedImageContainer.classList.remove('hidden');
+                    downloadControls.classList.remove('hidden');
+                } else {
+                    emptyResultState.classList.remove('hidden');
+                }
+                showMessage(`មានបញ្ហាកើតឡើង៖ ${error.message}`, 'error');
+            } finally {
+                state.isGenerating = false;
+                generateBtn.disabled = false;
+            }
+        }
+
+        // Apply Brightness/Contrast Preview Filters
+        function applyCanvasAdjustments() {
+            const brightness = document.getElementById('brightnessSlider').value;
+            const contrast = document.getElementById('contrastSlider').value;
+            resultImage.style.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
+        }
+
+        function resetAdjustments() {
+            document.getElementById('brightnessSlider').value = 100;
+            document.getElementById('contrastSlider').value = 100;
+            resultImage.style.filter = 'brightness(100%) contrast(100%)';
+        }
+
+        // Render final adjusted image to Canvas and trigger download
+        function downloadFinalImage(format = 'png') {
+            if (!state.rawGeneratedImageUrl) return;
+
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                const canvas = document.getElementById('exportCanvas');
+                const ctx = canvas.getContext('2d');
+
+                canvas.width = img.naturalWidth;
+                canvas.height = img.naturalHeight;
+
+                const brightness = document.getElementById('brightnessSlider').value;
+                const contrast = document.getElementById('contrastSlider').value;
+
+                // Fill background white in case of JPEG export
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Apply filter
+                ctx.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+                const ext = format === 'jpeg' ? 'jpg' : 'png';
+                const dataUrl = canvas.toDataURL(mime, 0.95);
+
+                const link = document.createElement('a');
+                const timestamp = new Date().toISOString().slice(0, 10);
+                link.download = `ID-Portrait-${timestamp}.${ext}`;
+                link.href = dataUrl;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+            img.src = state.rawGeneratedImageUrl;
+        }
+    </script>
+</body>
+</html>
